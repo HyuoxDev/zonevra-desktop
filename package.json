@@ -1,0 +1,47 @@
+{
+  "name": "zonevra-desktop",
+  "productName": "Zonevra",
+  "version": "1.0.0",
+  "description": "Zonevra para Windows: tu música en su propia ventana, con estado de Discord y bandeja del sistema.",
+  "author": "Hyuox",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "tsc && electron .",
+    "dist": "tsc && electron-builder --win --publish never",
+    "release": "tsc && electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "@xhayper/discord-rpc": "1.5.1",
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.8.1",
+    "electron-builder": "26.18.0",
+    "typescript": "^5.7.2"
+  },
+  "build": {
+    "appId": "com.zonevra.desktop",
+    "productName": "Zonevra",
+    "copyright": "Zonevra · Hyuox",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["dist/**/*", "build/tray.png", "build/icon.png", "zonevra.config.json", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "Zonevra-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zonevra",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [{ "provider": "github", "owner": "HyuoxDev", "repo": "zonevra-desktop", "releaseType": "release" }]
+  }
+}
