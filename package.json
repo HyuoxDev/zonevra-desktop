@@ -1,7 +1,7 @@
 {
   "name": "zonevra-desktop",
   "productName": "Zonevra",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zonevra para Windows: tu música en su propia ventana, con estado de Discord y bandeja del sistema.",
   "author": "Hyuox",
   "license": "UNLICENSED",
@@ -26,22 +26,60 @@
     "appId": "com.zonevra.desktop",
     "productName": "Zonevra",
     "copyright": "Zonevra · Hyuox",
-    "directories": { "output": "release", "buildResources": "build" },
-    "files": ["dist/**/*", "build/tray.png", "build/icon.png", "zonevra.config.json", "package.json"],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "build/tray.png",
+      "build/icon.png",
+      "zonevra.config.json",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "Zonevra-Setup.${ext}"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "runAfterFinish": true,
-      "createDesktopShortcut": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
       "createStartMenuShortcut": true,
       "shortcutName": "Zonevra",
+      "uninstallDisplayName": "Zonevra",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "include": "build/installer.nsh",
+      "language": "3082",
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "multiLanguageInstaller": false,
       "deleteAppDataOnUninstall": false
     },
-    "publish": [{ "provider": "github", "owner": "HyuoxDev", "repo": "zonevra-desktop", "releaseType": "release" }]
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "HyuoxDev",
+        "repo": "zonevra-desktop",
+        "releaseType": "release"
+      }
+    ]
   }
 }

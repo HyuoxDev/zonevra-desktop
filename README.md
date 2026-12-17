@@ -5,12 +5,14 @@ La app de escritorio de [Zonevra](https://www.zonevra.com): tu música en su pro
 ## Descargar
 
 Descarga **Zonevra-Setup.exe** desde la [última versión](https://github.com/HyuoxDev/zonevra-desktop/releases/latest)
-o desde [zonevra.com/descargar](https://www.zonevra.com/descargar). Ábrelo y listo: se instala solo y crea un acceso directo.
+o desde [zonevra.com/descargar](https://www.zonevra.com/descargar). Ábrelo y sigue el asistente: eliges la carpeta, si quieres acceso directo en el escritorio y si abrir Zonevra al terminar.
 
 > La primera vez Windows puede mostrar **«Windows protegió su PC»** porque la app todavía no tiene firma digital.
 > Toca **Más información → Ejecutar de todas formas**.
 
 ## Qué trae
+
+- **Ventana sin marco, como Spotify**: la barra de Zonevra es la barra de la ventana (arrástrala para moverla, doble clic para maximizar).
 
 - **Estado de Discord**: tus amigos ven qué escuchas, con portada y botón para escucharla. No necesita PreMiD.
 - **Teclas multimedia** del teclado y controles de Windows (también con la ventana minimizada).

@@ -16,10 +16,15 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 let now: NowPlaying | null = null;
+const TITLEBAR_H = 40;
+let awake = false;
 
 app.setAppUserModelId('com.zonevra.desktop');
 // Al pasar a la siguiente canción no hace falta tocar la pantalla (en el navegador sí)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Rendimiento: dibuja con la tarjeta gráfica (desplazamiento y animaciones más fluidos)
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
 // Una sola ventana: si se abre otra vez, se muestra la que ya está
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => show());
@@ -46,14 +51,19 @@ function createWindow(hidden: boolean) {
     icon: ICON,
     backgroundColor: '#05070d',
     autoHideMenuBar: true,
+    // Ventana sin marco de Windows, como Spotify: la barra de arriba es la de Zonevra y los botones
+    // de minimizar, maximizar y cerrar quedan encima (los colores los manda la web según el tema)
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#e8ecf8', height: TITLEBAR_H },
+    paintWhenInitiallyHidden: !hidden,
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // La música sigue sonando bien con la ventana minimizada o en la bandeja
-      backgroundThrottling: false,
-      spellcheck: true,
+      spellcheck: false,
+      // Guarda el código ya compilado de la web: abre y navega más rápido
+      v8CacheOptions: 'bypassHeatCheck',
     },
   });
   if (s.bounds?.maximized) win.maximize();
@@ -156,6 +166,11 @@ ipcMain.handle('zv:update:check', async () => {
   try { const r = await autoUpdater.checkForUpdates(); return { ok: true, version: r?.updateInfo.version ?? app.getVersion() }; }
   catch (e) { return { ok: false, reason: (e as Error).message }; }
 });
+ipcMain.on('zv:titlebar', (e, c: { color?: string; symbol?: string }) => {
+  if (e.sender !== win?.webContents || !win) return;
+  const ok = (x?: string) => typeof x === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(x);
+  try { win.setTitleBarOverlay({ color: ok(c?.color) ? c.color : '#00000000', symbolColor: ok(c?.symbol) ? c.symbol : '#e8ecf8', height: TITLEBAR_H }); } catch { /* sistema sin barra personalizada */ }
+});
 ipcMain.on('zv:now', (e, info: NowPlaying | null) => {
   if (e.sender !== win?.webContents) return;
   const ok = info && typeof info.title === 'string' && typeof info.playing === 'boolean';
@@ -165,6 +180,10 @@ ipcMain.on('zv:now', (e, info: NowPlaying | null) => {
     playing: info.playing, position: Number(info.position) || 0, duration: Number(info.duration) || 0,
   } : null;
   updateTray();
+  // Con la ventana oculta, Chromium frena los temporizadores para ahorrar batería. Mientras suena música no se
+  // frena (para que pase a la siguiente canción a tiempo); en pausa sí, y la app casi no gasta nada.
+  const keepAwake = !!now?.playing;
+  if (win && keepAwake !== awake) { awake = keepAwake; win.webContents.setBackgroundThrottling(!keepAwake); }
   if (process.env.ZONEVRA_DEBUG) console.log('[zonevra] suena:', now ? `${now.title} · ${now.artist} (${now.playing ? 'sonando' : 'pausa'}, ${Math.round(now.position)}/${Math.round(now.duration)} s)` : 'nada');
   if (getSettings().discord) setDiscordNowPlaying(now);
 });
