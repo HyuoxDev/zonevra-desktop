@@ -1,5 +1,7 @@
 ; Instalador de Zonevra: página de bienvenida, opciones (acceso directo en el escritorio) y al final
 ; la casilla "Abrir Zonevra" (la pone electron-builder con runAfterFinish).
+; Este archivo se carga ANTES que MUI2, así que todo lo que usa macros de MUI va dentro de las macros de abajo
+; (electron-builder las inserta más tarde, cuando MUI ya está cargado).
 
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Te damos la bienvenida a Zonevra"
@@ -12,6 +14,10 @@
   !include LogicLib.nsh
   Var ZvDesktopBox
   Var ZvDesktop
+!endif
+
+!macro customPageAfterChangeDir
+  Page custom ZvOptionsPage ZvOptionsLeave
 
   Function ZvOptionsPage
     !insertmacro MUI_HEADER_TEXT "Opciones" "Elige cómo quieres abrir Zonevra."
@@ -34,10 +40,6 @@
   Function ZvOptionsLeave
     ${NSD_GetState} $ZvDesktopBox $ZvDesktop
   FunctionEnd
-!endif
-
-!macro customPageAfterChangeDir
-  Page custom ZvOptionsPage ZvOptionsLeave
 !macroend
 
 !macro customInstall
