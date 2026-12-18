@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld('zonevraDesktop', {
   setTitleBar: (colors: { color?: string; symbol?: string }) => ipcRenderer.send('zv:titlebar', colors),
   titleBar: true,
   checkUpdates: () => ipcRenderer.invoke('zv:update:check'),
+  /** Ícono de la ventana, de la barra de tareas y de la bandeja (PNG en data:, de 256 px). null = el de Zonevra */
+  setIcon: (png: string | null) => ipcRenderer.send('zv:icon', png),
+  /** La ventana se minimizó o se escondió en la bandeja (false) o volvió (true): la web duerme sus animaciones */
+  onVisibility: (cb: (visible: boolean) => void) => {
+    const fn = (_e: unknown, v: boolean) => cb(v);
+    ipcRenderer.on('zv:visible', fn);
+    return () => { ipcRenderer.removeListener('zv:visible', fn); };
+  },
   onCommand: (cb: (cmd: Command) => void) => {
     const fn = (_e: unknown, cmd: Command) => cb(cmd);
     ipcRenderer.on('zv:command', fn);

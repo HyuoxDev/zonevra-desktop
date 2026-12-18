@@ -93,6 +93,12 @@ function createWindow(hidden: boolean) {
   });
 
   win.once('ready-to-show', () => { if (!hidden) win?.show(); });
+  // La web duerme sus animaciones mientras nadie ve la ventana (minimizada o en la bandeja)
+  const visible = (v: boolean) => { if (win && !win.isDestroyed()) win.webContents.send('zv:visible', v); };
+  win.on('minimize', () => visible(false));
+  win.on('hide', () => visible(false));
+  win.on('restore', () => visible(true));
+  win.on('show', () => visible(!win?.isMinimized()));
   win.on('close', (e) => {
     rememberBounds();
     if (quitting || !getSettings().closeToTray) return;
@@ -165,6 +171,21 @@ ipcMain.handle('zv:update:check', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
   try { const r = await autoUpdater.checkForUpdates(); return { ok: true, version: r?.updateInfo.version ?? app.getVersion() }; }
   catch (e) { return { ok: false, reason: (e as Error).message }; }
+});
+/* Ícono que eligió la persona en Ajustes (Premium). Solo PNG pequeño en data:, nada de rutas ni enlaces. */
+ipcMain.on('zv:icon', (e, png: unknown) => {
+  if (e.sender !== win?.webContents || !win) return;
+  try {
+    const okPng = typeof png === 'string' && png.length < 400_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png);
+    const img = okPng ? nativeImage.createFromDataURL(png as string) : null;
+    if (img && !img.isEmpty()) {
+      win.setIcon(img);
+      tray?.setImage(img.resize({ width: 32, height: 32, quality: 'best' }));
+    } else {
+      win.setIcon(nativeImage.createFromPath(ICON));
+      tray?.setImage(nativeImage.createFromPath(TRAY_ICON));
+    }
+  } catch { /* si el sistema no deja, se queda el de siempre */ }
 });
 ipcMain.on('zv:titlebar', (e, c: { color?: string; symbol?: string }) => {
   if (e.sender !== win?.webContents || !win) return;
