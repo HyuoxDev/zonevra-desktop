@@ -59,3 +59,17 @@
     Delete "$DESKTOP\Zonevra.lnk"
   ${endIf}
 !macroend
+
+; Actualización automática (sin ventanas): un aviso chico "Actualizando Zonevra" mientras se instala;
+; al terminar Zonevra se vuelve a abrir sola.
+!include FileFunc.nsh
+!macro customInit
+  ${If} ${Silent}
+    ${GetParameters} $R8
+    ClearErrors
+    ${GetOptions} $R8 "--updated" $R9
+    ${IfNot} ${Errors}
+      Banner::show /set 76 "Actualizando Zonevra…" "Se abre sola en unos segundos."
+    ${EndIf}
+  ${EndIf}
+!macroend

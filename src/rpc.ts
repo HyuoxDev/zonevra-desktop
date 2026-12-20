@@ -12,6 +12,8 @@ export interface NowPlaying {
   cover?: string | null;
   url?: string | null;
   playing: boolean;
+  liked?: boolean;
+  canLike?: boolean;
   position: number;
   duration: number;
 }
