@@ -1,6 +1,6 @@
 [package]
 name = "zonevra"
-version = "2.0.0"
+version = "2.0.1"
 description = "Zonevra para Windows"
 authors = ["Hyuox"]
 edition = "2021"
@@ -24,6 +24,11 @@ serde_json = "1"
 ureq = { version = "3", features = ["json"] }
 sha2 = "0.10"
 url = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Para pedirle a WebView2 que suelte memoria mientras la ventana está en la bandeja o minimizada
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation"] }
 
 [profile.release]
 # Binario chico y rápido: optimiza todo junto y quita lo que no se usa

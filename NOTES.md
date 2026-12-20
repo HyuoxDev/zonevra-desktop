@@ -1,10 +1,9 @@
-## Zonevra 2.0: ahora hecha en Rust
+## Zonevra 2.0.1: más liviana todavía
 
-La app de escritorio se escribió de nuevo desde cero, en Rust. Por fuera es la Zonevra de siempre; por dentro es mucho más liviana.
+- **Gasta mucho menos en segundo plano.** Con la ventana en la bandeja o minimizada, Zonevra le pide a Windows que suelte la memoria que no necesita. La música sigue sonando igual.
+- **Menos procesador mientras escuchas.** Las animaciones (ecualizadores, el logo de fuego, el color de fondo) ya no obligan a redibujar toda la ventana en cada cuadro, y la letra solo trabaja cuando cambia algo.
 
-- **Más fluida.** Usa el motor de Windows (el mismo de Microsoft Edge) con la tarjeta gráfica siempre activa: las letras, el desplazamiento y las animaciones van suaves.
-- **Mucho más liviana.** El instalador pasa de 117 MB a 3 MB, abre más rápido y gasta bastante menos memoria mientras escuchas.
-- **Todo lo de antes sigue:** estado de Discord, bandeja junto al reloj (con Reproducir, Siguiente y Anterior), abrir con Windows, teclas multimedia, tu ícono personalizado y actualizaciones automáticas.
-- **Pantalla de carga nueva** y aviso si no hay internet, con reintento solo cuando vuelve la conexión.
-
-Si tenías la versión anterior, el instalador la reemplaza y conserva tus ajustes. Como cambia el motor, tendrás que **iniciar sesión otra vez** la primera vez.
+### De la 2.0 (ahora hecha en Rust)
+- El instalador pasa de 117 MB a 3 MB y abre más rápido.
+- Sigue todo lo de antes: estado de Discord, bandeja junto al reloj, abrir con Windows, teclas multimedia, tu ícono personalizado y actualizaciones automáticas.
+- Si tenías la versión 1.x, el instalador la reemplaza y conserva tus ajustes. La primera vez tendrás que **iniciar sesión otra vez**.

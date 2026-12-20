@@ -1,7 +1,7 @@
 {
   "name": "zonevra-desktop",
   "productName": "Zonevra",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Zonevra para Windows: tu música en su propia ventana, con estado de Discord y bandeja del sistema. Hecha en Rust (Tauri).",
   "author": "Hyuox",
   "license": "UNLICENSED",

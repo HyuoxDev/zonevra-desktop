@@ -57,6 +57,7 @@ struct App {
     tray_key: Mutex<String>,
     quitting: AtomicBool,
     shown: AtomicBool,
+    in_background: AtomicBool,
     hidden_start: bool,
     update_ready: Mutex<Option<(String, PathBuf)>>,
 }
@@ -73,6 +74,7 @@ fn show(app: &AppHandle) {
             let _ = w.unminimize();
             let _ = w.show();
             let _ = w.set_focus();
+            background(app, false);
         }
         None => {
             let _ = create_window(app, false);
@@ -84,6 +86,31 @@ fn show(app: &AppHandle) {
 fn tell(app: &AppHandle, kind: &str, value: serde_json::Value) {
     if let Some(w) = main_window(app) {
         let _ = w.eval(format!("window.__zvBus&&window.__zvBus({},{})", serde_json::json!(kind), value));
+    }
+}
+
+/// Ventana en la bandeja o minimizada: WebView2 suelta la memoria que no necesita (cachés, imágenes ya dibujadas).
+/// Al volver, todo sigue igual. La música no se corta.
+fn background(app: &AppHandle, hidden: bool) {
+    let st = app.state::<App>();
+    if st.in_background.swap(hidden, Ordering::SeqCst) == hidden {
+        return;
+    }
+    tell(app, "visible", serde_json::json!(!hidden));
+    #[cfg(windows)]
+    if let Some(w) = main_window(app) {
+        let _ = w.with_webview(move |wv| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+            };
+            use windows::core::Interface;
+            if let Ok(core) = wv.controller().CoreWebView2() {
+                if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
+                    let level = if hidden { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+                    let _ = c19.SetMemoryUsageTargetLevel(level);
+                }
+            }
+        });
     }
 }
 
@@ -274,7 +301,7 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
             if let Some(w) = main_window(&ev_app) {
                 let _ = w.hide();
             }
-            tell(&ev_app, "visible", serde_json::json!(false));
+            background(&ev_app, true);
             if !st.settings.get().tray_hint_shown {
                 st.settings.update(|s| s.tray_hint_shown = true);
                 notify(
@@ -287,11 +314,11 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
         WindowEvent::Resized(_) => {
             if let Some(w) = main_window(&ev_app) {
                 let min = w.is_minimized().unwrap_or(false);
-                tell(&ev_app, "visible", serde_json::json!(!min && w.is_visible().unwrap_or(true)));
+                background(&ev_app, min || !w.is_visible().unwrap_or(true));
                 tell(&ev_app, "max", serde_json::json!(w.is_maximized().unwrap_or(false)));
             }
         }
-        WindowEvent::Focused(true) => tell(&ev_app, "visible", serde_json::json!(true)),
+        WindowEvent::Focused(true) => background(&ev_app, false),
         _ => {}
     });
     Ok(w)
@@ -619,6 +646,7 @@ fn main() {
                 tray_key: Mutex::new(String::new()),
                 quitting: AtomicBool::new(false),
                 shown: AtomicBool::new(false),
+                in_background: AtomicBool::new(hidden_start),
                 hidden_start,
                 update_ready: Mutex::new(None),
             });
