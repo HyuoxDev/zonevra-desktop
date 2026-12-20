@@ -25,6 +25,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Rendimiento: dibuja con la tarjeta gráfica (desplazamiento y animaciones más fluidos)
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
+// Memoria: sin el proceso "de repuesto" que Chromium deja listo por si se abre otra pestaña (aquí nunca pasa)
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess');
 // Una sola ventana: si se abre otra vez, se muestra la que ya está
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => show());
@@ -94,7 +96,15 @@ function createWindow(hidden: boolean) {
 
   win.once('ready-to-show', () => { if (!hidden) win?.show(); });
   // La web duerme sus animaciones mientras nadie ve la ventana (minimizada o en la bandeja)
-  const visible = (v: boolean) => { if (win && !win.isDestroyed()) win.webContents.send('zv:visible', v); };
+  // Ventana minimizada o en la bandeja un rato: suelta las imágenes ya dibujadas y la memoria que la página no
+  // está usando (lo mismo que hace Discord al cerrarse). Al volver se recarga lo necesario sin que se note.
+  let trimT: NodeJS.Timeout | null = null;
+  const visible = (v: boolean) => {
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send('zv:visible', v);
+    if (trimT) { clearTimeout(trimT); trimT = null; }
+    if (!v) trimT = setTimeout(() => { if (win && !win.isDestroyed() && (!win.isVisible() || win.isMinimized())) trim(); }, 15_000);
+  };
   win.on('minimize', () => visible(false));
   win.on('hide', () => visible(false));
   win.on('restore', () => visible(true));
@@ -111,6 +121,12 @@ function createWindow(hidden: boolean) {
   });
   win.on('closed', () => { win = null; });
   void win.loadURL(SITE);
+}
+
+function trim() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('zv:trim');
+  if (process.env.ZONEVRA_DEBUG) console.log('[zonevra] memoria liberada');
 }
 
 function offline(url: string) {

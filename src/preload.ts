@@ -1,4 +1,7 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
+
+// La app pide liberar memoria cuando la ventana lleva un rato escondida: imágenes y recursos ya dibujados
+ipcRenderer.on('zv:trim', () => { try { webFrame.clearCache(); } catch { /* nada */ } });
 
 /**
  * Lo que la web de Zonevra puede usar dentro de la app de escritorio: window.zonevraDesktop
