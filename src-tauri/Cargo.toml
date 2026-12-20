@@ -1,6 +1,6 @@
 [package]
 name = "zonevra"
-version = "2.0.1"
+version = "2.0.2"
 description = "Zonevra para Windows"
 authors = ["Hyuox"]
 edition = "2021"

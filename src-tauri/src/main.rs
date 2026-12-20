@@ -9,6 +9,7 @@
 
 mod config;
 mod discord;
+mod log;
 mod settings;
 mod updater;
 
@@ -155,18 +156,16 @@ fn browser_args() -> String {
     [
         // Lo que Tauri pone por defecto (menú flotante de Edge y SmartScreen fuera)
         "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
-        // Teclas multimedia del teclado y "arrastrar la ventana" desde la barra de Zonevra
-        "--enable-features=HardwareMediaKeyHandling,msWebView2EnableDraggableRegions,CanvasOopRasterization",
+        // Teclas multimedia del teclado
+        "--enable-features=HardwareMediaKeyHandling",
         // Al pasar a la siguiente canción no hace falta tocar la pantalla
         "--autoplay-policy=no-user-gesture-required",
-        // Dibuja con la tarjeta gráfica aunque esté en la lista negra (la letra iba a tirones en algunos PC)
-        "--ignore-gpu-blocklist",
-        "--enable-gpu-rasterization",
-        "--enable-zero-copy",
         // Con la ventana en la bandeja la música sigue pasando de canción a tiempo
         // (la web duerme sus animaciones sola cuando nadie la ve)
         "--disable-renderer-backgrounding",
         "--disable-background-timer-throttling",
+        // Sin trucos de tarjeta gráfica: Windows y Edge eligen lo que funciona en cada equipo. Forzarlos
+        // (lista negra, copia directa) daba trabas y cuelgues en algunas gráficas Intel.
     ]
     .join(" ")
 }
@@ -237,6 +236,7 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
                 return;
             }
+            log::write(&format!("página cargada: {}", payload.url().host_str().unwrap_or(payload.url().scheme())));
             let st = load_app.state::<App>();
             if !st.shown.swap(true, Ordering::SeqCst) && !st.hidden_start {
                 let _ = w.show();
@@ -386,13 +386,14 @@ fn update_tray(app: &AppHandle) {
         Ok(menu)
     };
     let Ok(menu) = build() else { return };
-    if let Ok(t) = st.tray.lock() {
-        if let Some(t) = t.as_ref() {
-            let _ = t.set_menu(Some(menu));
-            let tip: String = if now.is_some() { format!("Zonevra — {label}") } else { "Zonevra".into() };
-            let _ = t.set_tooltip(Some(tip.chars().take(127).collect::<String>()));
-        }
-    };
+    // Se saca una copia del ícono y se suelta el candado antes de tocarlo: cambiar la bandeja pasa por el hilo
+    // principal y, con el candado tomado, dos llamadas a la vez podían quedarse esperándose (ventana "No responde")
+    let tray = st.tray.lock().ok().and_then(|t| t.clone());
+    if let Some(t) = tray {
+        let _ = t.set_menu(Some(menu));
+        let tip: String = if now.is_some() { format!("Zonevra — {label}") } else { "Zonevra".into() };
+        let _ = t.set_tooltip(Some(tip.chars().take(127).collect::<String>()));
+    }
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
@@ -443,7 +444,7 @@ fn apply_setting(app: &AppHandle, key: &str, value: bool) -> settings::Public {
 /* ───────── Comandos que llama la web ───────── */
 
 #[tauri::command]
-fn zv_settings_get(app: AppHandle) -> settings::Public {
+async fn zv_settings_get(app: AppHandle) -> settings::Public {
     if std::env::var_os("ZONEVRA_DEBUG").is_some() {
         eprintln!("[zonevra] la web pidió los ajustes");
     }
@@ -451,7 +452,7 @@ fn zv_settings_get(app: AppHandle) -> settings::Public {
 }
 
 #[tauri::command]
-fn zv_settings_set(app: AppHandle, key: String, value: bool) -> settings::Public {
+async fn zv_settings_set(app: AppHandle, key: String, value: bool) -> settings::Public {
     if !["startup", "closeToTray", "discord"].contains(&key.as_str()) {
         return app.state::<App>().settings.public();
     }
@@ -459,7 +460,7 @@ fn zv_settings_set(app: AppHandle, key: String, value: bool) -> settings::Public
 }
 
 #[tauri::command]
-fn zv_now(app: AppHandle, info: Option<serde_json::Value>) {
+async fn zv_now(app: AppHandle, info: Option<serde_json::Value>) {
     let cut = |s: &str| s.chars().take(200).collect::<String>();
     let np = info.and_then(|v| serde_json::from_value::<NowPlaying>(v).ok()).map(|n| NowPlaying {
         title: cut(&n.title),
@@ -485,7 +486,7 @@ fn zv_now(app: AppHandle, info: Option<serde_json::Value>) {
 }
 
 #[tauri::command]
-fn zv_icon(app: AppHandle, png: Option<String>) {
+async fn zv_icon(app: AppHandle, png: Option<String>) {
     // Ícono que eligió la persona en Ajustes (Premium). Solo PNG chico en data:, nada de rutas ni enlaces.
     let custom = png
         .filter(|p| p.len() < 400_000)
@@ -497,10 +498,9 @@ fn zv_icon(app: AppHandle, png: Option<String>) {
     if let (Some(w), Some(i)) = (main_window(&app), win_icon) {
         let _ = w.set_icon(i);
     }
-    if let (Ok(t), Some(i)) = (app.state::<App>().tray.lock(), tray_icon) {
-        if let Some(t) = t.as_ref() {
-            let _ = t.set_icon(Some(i));
-        }
+    let tray = app.state::<App>().tray.lock().ok().and_then(|t| t.clone());
+    if let (Some(t), Some(i)) = (tray, tray_icon) {
+        let _ = t.set_icon(Some(i));
     }
 }
 
@@ -525,7 +525,7 @@ async fn zv_update_check(app: AppHandle) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn zv_win(app: AppHandle, action: String) -> serde_json::Value {
+async fn zv_win(app: AppHandle, action: String) -> serde_json::Value {
     let Some(w) = main_window(&app) else { return serde_json::Value::Null };
     match action.as_str() {
         "min" => {
@@ -582,6 +582,34 @@ fn update_loop(app: AppHandle) {
     });
 }
 
+/* ───────── Vigilante ─────────
+   Cada 2 s le pide un saludo al hilo principal (el que mueve la ventana). Si tarda más de 4 s, la ventana
+   estaba pegada ("No responde"): queda anotado en el registro con cuánto duró, para poder encontrar la causa. */
+fn watchdog(app: AppHandle) {
+    use std::sync::atomic::AtomicU64;
+    use std::sync::Arc;
+    let beat = Arc::new(AtomicU64::new(0));
+    let started = std::time::Instant::now();
+    std::thread::spawn(move || {
+        let mut stuck_since: Option<u64> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let now = started.elapsed().as_millis() as u64;
+            let b = beat.clone();
+            let _ = app.run_on_main_thread(move || b.store(started.elapsed().as_millis() as u64, Ordering::SeqCst));
+            let last = beat.load(Ordering::SeqCst);
+            if last > 0 && now.saturating_sub(last) > 4000 {
+                if stuck_since.is_none() {
+                    stuck_since = Some(last);
+                    log::write("AVISO: la ventana no responde (el hilo principal está ocupado)");
+                }
+            } else if let Some(since) = stuck_since.take() {
+                log::write(&format!("La ventana volvió a responder tras {} s", now.saturating_sub(since) / 1000));
+            }
+        }
+    });
+}
+
 /* ───────── base64 (para el ícono personalizado) ───────── */
 
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
@@ -631,6 +659,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![zv_settings_get, zv_settings_set, zv_now, zv_icon, zv_update_check, zv_win])
         .setup(move |app| {
             let handle = app.handle().clone();
+            if let Ok(logs) = app.path().app_log_dir() {
+                log::init(logs);
+            }
+            log::write(&format!("Zonevra {VERSION} abriendo (oculta: {hidden_start})"));
             let dir = app.path().app_config_dir()?;
             // Ajustes de la versión anterior (Electron): %APPDATA%\Zonevra
             let old = app.path().config_dir().ok().map(|d| d.join("Zonevra"));
@@ -673,6 +705,7 @@ fn main() {
             }
             update_tray(&handle);
             create_window(&handle, hidden_start)?;
+            watchdog(handle.clone());
             update_loop(handle);
             Ok(())
         })

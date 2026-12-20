@@ -105,10 +105,20 @@
     var cs = getComputedStyle(el);
     return cs.getPropertyValue('app-region') || cs.getPropertyValue('-webkit-app-region') || '';
   };
+  // Solo empieza a mover cuando el mouse de verdad se arrastra con el botón apretado (un clic suelto no hace nada)
+  var press = null;
   document.addEventListener('mousedown', function (e) {
-    if (e.button !== 0 || region(e.target).trim() !== 'drag') return;
-    e.preventDefault();
-    invoke('zv_win', { action: e.detail === 2 ? 'max' : 'drag' });
+    press = (e.button === 0 && region(e.target).trim() === 'drag') ? { x: e.screenX, y: e.screenY } : null;
+  }, true);
+  document.addEventListener('mousemove', function (e) {
+    if (!press || !(e.buttons & 1)) { press = null; return; }
+    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 4) return;
+    press = null;
+    invoke('zv_win', { action: 'drag' }).catch(function () {});
+  }, true);
+  document.addEventListener('mouseup', function () { press = null; }, true);
+  document.addEventListener('dblclick', function (e) {
+    if (e.button === 0 && region(e.target).trim() === 'drag') invoke('zv_win', { action: 'max' }).catch(function () {});
   }, true);
 
   /* Sin el menú del navegador (Atrás, Imprimir, Guardar como…) al hacer clic derecho: solo en campos de texto */
