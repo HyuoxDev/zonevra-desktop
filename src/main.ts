@@ -18,6 +18,9 @@ let quitting = false;
 let now: NowPlaying | null = null;
 const TITLEBAR_H = 40;
 let awake = false;
+/** Versión nueva ya descargada (se muestra el botón verde en la barra de Zonevra) */
+let updateReady: string | null = null;
+const THUMB = (n: string) => nativeImage.createFromPath(join(__dirname, '..', 'build', 'thumb', `${n}.png`));
 
 app.setAppUserModelId('com.zonevra.desktop');
 // Al pasar a la siguiente canción no hace falta tocar la pantalla (en el navegador sí)
@@ -94,7 +97,7 @@ function createWindow(hidden: boolean) {
     void win?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(offline(url))}`);
   });
 
-  win.once('ready-to-show', () => { if (!hidden) win?.show(); });
+  win.once('ready-to-show', () => { if (!hidden) win?.show(); updateThumbar(true); });
   // La web duerme sus animaciones mientras nadie ve la ventana (minimizada o en la bandeja)
   // Ventana minimizada o en la bandeja un rato: suelta las imágenes ya dibujadas y la memoria que la página no
   // está usando (lo mismo que hace Discord al cerrarse). Al volver se recarga lo necesario sin que se note.
@@ -108,7 +111,7 @@ function createWindow(hidden: boolean) {
   win.on('minimize', () => visible(false));
   win.on('hide', () => visible(false));
   win.on('restore', () => visible(true));
-  win.on('show', () => visible(!win?.isMinimized()));
+  win.on('show', () => { visible(!win?.isMinimized()); updateThumbar(true); });
   win.on('close', (e) => {
     rememberBounds();
     if (quitting || !getSettings().closeToTray) return;
@@ -148,7 +151,7 @@ function show() {
   win.show();
   win.focus();
 }
-const send = (cmd: 'toggle' | 'next' | 'prev') => win?.webContents.send('zv:command', cmd);
+const send = (cmd: 'toggle' | 'next' | 'prev' | 'like') => win?.webContents.send('zv:command', cmd);
 
 function updateTray() {
   if (!tray) return;
@@ -162,9 +165,58 @@ function updateTray() {
     { label: 'Anterior', click: () => send('prev') },
     { type: 'separator' },
     { label: 'Abrir Zonevra', click: () => show() },
+    ...(updateReady ? [{ label: `Actualizar a la ${updateReady}`, click: () => installUpdate() }] : []),
     { label: 'Abrir con Windows', type: 'checkbox', checked: getSettings().startup, click: (i) => applySetting('startup', i.checked) },
     { label: 'Salir', click: () => { quitting = true; app.quit(); } },
   ]));
+}
+
+/* Botones en la miniatura de la barra de tareas (al pasar el cursor por el ícono, como Spotify):
+   Me gusta, Anterior, Reproducir/Pausar y Siguiente */
+let thumbKey = '';
+function updateThumbar(force = false) {
+  if (!win || win.isDestroyed() || process.platform !== 'win32') return;
+  const key = now ? `${now.playing}|${now.liked}|${now.canLike}` : 'none';
+  if (!force && key === thumbKey) return;
+  thumbKey = key;
+  const has = !!now;
+  const buttons: Electron.ThumbarButton[] = [];
+  if (now?.canLike) buttons.push({ tooltip: now.liked ? 'Quitar de Me gusta' : 'Me gusta', icon: THUMB(now.liked ? 'liked' : 'like'), click: () => send('like') });
+  buttons.push(
+    { tooltip: 'Anterior', icon: THUMB('prev'), click: () => send('prev'), flags: has ? [] : ['disabled'] },
+    { tooltip: now?.playing ? 'Pausar' : 'Reproducir', icon: THUMB(now?.playing ? 'pause' : 'play'), click: () => send('toggle'), flags: has ? [] : ['disabled'] },
+    { tooltip: 'Siguiente', icon: THUMB('next'), click: () => send('next'), flags: has ? [] : ['disabled'] },
+  );
+  try { win.setThumbarButtons(buttons); } catch { /* la ventana todavía no está lista: se vuelve a intentar al mostrarse */ }
+}
+
+/* ───────── Actualizar como Discord: botón verde → "Actualizando Zonevra" → se instala sola y se abre ───────── */
+function updatingWindow() {
+  let logo = '';
+  try { logo = nativeImage.createFromPath(ICON).resize({ width: 96, height: 96, quality: 'best' }).toDataURL(); } catch { /* sin logo */ }
+  const v = updateReady ?? '';
+  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Actualizando Zonevra</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#05070d;color:#e8ecf8;font:14px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-app-region:drag}
+body{display:grid;place-items:center;background:radial-gradient(ellipse 70% 60% at 25% 20%,rgba(0,233,255,.18),transparent 70%),radial-gradient(ellipse 70% 70% at 80% 85%,rgba(154,43,255,.25),transparent 70%),#05070d}
+.c{display:grid;justify-items:center;gap:10px;text-align:center}
+img{width:84px;height:84px;filter:drop-shadow(0 10px 28px rgba(78,91,255,.55));animation:b 1.6s ease-in-out infinite}
+h1{margin:6px 0 0;font-size:18px;font-weight:700}p{margin:0;opacity:.65;font-size:13px}
+.bar{width:220px;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:8px}
+.bar i{display:block;width:35%;height:100%;border-radius:4px;background:linear-gradient(90deg,#00e9ff,#4e5bff,#9a2bff);animation:s 1.1s ease-in-out infinite}
+@keyframes s{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}@keyframes b{50%{transform:scale(1.05)}}</style>
+<body><div class="c">${logo ? `<img src="${logo}" alt="">` : ''}<h1>Actualizando Zonevra${v ? ' ' + v : ''}</h1><p>Se abre sola en unos segundos</p><div class="bar"><i></i></div></div></body></html>`;
+  const w = new BrowserWindow({ width: 380, height: 300, frame: false, resizable: false, center: true, alwaysOnTop: true, show: false, backgroundColor: '#05070d', icon: ICON, skipTaskbar: false, title: 'Actualizando Zonevra', webPreferences: { sandbox: true, contextIsolation: true } });
+  w.once('ready-to-show', () => w.show());
+  void w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  return w;
+}
+function installUpdate() {
+  if (!updateReady || !app.isPackaged) return;
+  updatingWindow();
+  win?.hide();
+  void stopDiscord();
+  // Un momento para que se vea la ventana de "Actualizando"; luego se instala sin ventanas y se vuelve a abrir sola
+  setTimeout(() => { quitting = true; autoUpdater.quitAndInstall(true, true); }, 1200);
 }
 
 function applySetting<K extends keyof Settings>(key: K, value: Settings[K]): Settings {
@@ -183,6 +235,8 @@ ipcMain.handle('zv:settings:set', (_e, key: string, value: unknown) => {
   const { startup, closeToTray, discord } = applySetting(key as 'startup' | 'closeToTray' | 'discord', value);
   return { startup, closeToTray, discord };
 });
+ipcMain.handle('zv:update:state', () => updateReady);
+ipcMain.on('zv:update:install', (e) => { if (e.sender === win?.webContents) installUpdate(); });
 ipcMain.handle('zv:update:check', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
   try { const r = await autoUpdater.checkForUpdates(); return { ok: true, version: r?.updateInfo.version ?? app.getVersion() }; }
@@ -215,8 +269,10 @@ ipcMain.on('zv:now', (e, info: NowPlaying | null) => {
     title: String(info.title).slice(0, 200), artist: String(info.artist ?? '').slice(0, 200), album: info.album ? String(info.album).slice(0, 200) : null,
     cover: info.cover ? String(info.cover).slice(0, 500) : null, url: info.url ? String(info.url).slice(0, 500) : null,
     playing: info.playing, position: Number(info.position) || 0, duration: Number(info.duration) || 0,
+    liked: !!info.liked, canLike: !!info.canLike,
   } : null;
   updateTray();
+  updateThumbar();
   // Con la ventana oculta, Chromium frena los temporizadores para ahorrar batería. Mientras suena música no se
   // frena (para que pase a la siguiente canción a tiempo); en pausa sí, y la app casi no gasta nada.
   const keepAwake = !!now?.playing;
@@ -231,9 +287,12 @@ function setupUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', (info) => {
+    updateReady = info.version;
+    if (win && !win.isDestroyed()) win.webContents.send('zv:update', info.version);
+    updateTray();
     if (!Notification.isSupported()) return;
-    const n = new Notification({ title: `Zonevra ${info.version} lista`, body: 'Se instala al cerrar Zonevra. Toca aquí para reiniciar ahora.', icon: ICON });
-    n.on('click', () => { quitting = true; autoUpdater.quitAndInstall(); });
+    const n = new Notification({ title: `Zonevra ${info.version} lista`, body: 'Toca el botón verde de arriba (o aquí) para actualizar. Se instala sola y se vuelve a abrir.', icon: ICON });
+    n.on('click', () => installUpdate());
     n.show();
   });
   const check = () => { autoUpdater.checkForUpdates().catch(() => {}); };
@@ -255,6 +314,11 @@ app.whenReady().then(() => {
   updateTray();
   setDiscordEnabled(s.discord);
   setupUpdates();
+  // Después de actualizar: un aviso corto con la versión nueva
+  if (s.lastVersion && s.lastVersion !== app.getVersion() && Notification.isSupported()) {
+    new Notification({ title: `Zonevra se actualizó a la ${app.getVersion()}`, body: 'Ya tienes lo más nuevo. Sigue escuchando.', icon: ICON, silent: true }).show();
+  }
+  if (s.lastVersion !== app.getVersion()) saveSettings({ lastVersion: app.getVersion() });
 });
 app.on('before-quit', () => { quitting = true; rememberBounds(); void stopDiscord(); });
 app.on('window-all-closed', () => { if (quitting || !getSettings().closeToTray) app.quit(); });

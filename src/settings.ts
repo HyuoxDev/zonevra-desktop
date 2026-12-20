@@ -12,6 +12,8 @@ export interface Settings {
   discord: boolean;
   bounds?: { x?: number; y?: number; width: number; height: number; maximized?: boolean };
   trayHintShown?: boolean;
+  /** Última versión abierta (para avisar "Zonevra se actualizó") */
+  lastVersion?: string;
 }
 const DEFAULTS: Settings = { startup: false, closeToTray: true, discord: true };
 let cache: Settings | null = null;

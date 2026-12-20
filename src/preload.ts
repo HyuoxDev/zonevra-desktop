@@ -7,7 +7,7 @@ ipcRenderer.on('zv:trim', () => { try { webFrame.clearCache(); } catch { /* nada
  * Lo que la web de Zonevra puede usar dentro de la app de escritorio: window.zonevraDesktop
  * (la web lo detecta y muestra los ajustes de la app; en un navegador normal no existe).
  */
-type Command = 'toggle' | 'next' | 'prev';
+type Command = 'toggle' | 'next' | 'prev' | 'like';
 contextBridge.exposeInMainWorld('zonevraDesktop', {
   version: ipcRenderer.sendSync('zv:version') as string,
   platform: process.platform,
@@ -26,6 +26,14 @@ contextBridge.exposeInMainWorld('zonevraDesktop', {
     ipcRenderer.on('zv:visible', fn);
     return () => { ipcRenderer.removeListener('zv:visible', fn); };
   },
+  /** Versión nueva ya descargada (botón verde de actualizar) */
+  getUpdate: () => ipcRenderer.invoke('zv:update:state') as Promise<string | null>,
+  onUpdate: (cb: (version: string | null) => void) => {
+    const fn = (_e: unknown, v: string | null) => cb(v);
+    ipcRenderer.on('zv:update', fn);
+    return () => { ipcRenderer.removeListener('zv:update', fn); };
+  },
+  installUpdate: () => ipcRenderer.send('zv:update:install'),
   onCommand: (cb: (cmd: Command) => void) => {
     const fn = (_e: unknown, cmd: Command) => cb(cmd);
     ipcRenderer.on('zv:command', fn);
