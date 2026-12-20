@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-zv-icon"
+description = "Enables the zv_icon command without any pre-configured scope."
+commands.allow = ["zv_icon"]
+
+[[permission]]
+identifier = "deny-zv-icon"
+description = "Denies the zv_icon command without any pre-configured scope."
+commands.deny = ["zv_icon"]

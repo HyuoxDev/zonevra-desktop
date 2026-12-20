@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "zonevra",
+  "description": "La web de Zonevra (y solo ella) puede usar los comandos de la app: ajustes, lo que suena, ícono, ventana y actualizaciones.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://www.zonevra.com/*", "https://zonevra.com/*", "http://localhost:3000/*"]
+  },
+  "permissions": [
+    "allow-zv-settings-get",
+    "allow-zv-settings-set",
+    "allow-zv-now",
+    "allow-zv-icon",
+    "allow-zv-update-check",
+    "allow-zv-win"
+  ]
+}

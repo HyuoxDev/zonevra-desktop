@@ -1,10 +1,22 @@
 name: Publicar Zonevra para Windows
 
-# Se ejecuta al subir una etiqueta de versión, por ejemplo: git tag v1.0.1; git push origin v1.0.1
+# Se ejecuta al subir una etiqueta de versión (git tag v2.0.1; git push origin v2.0.1) y publica la versión.
+# A mano (Actions → Run workflow) arma el instalador; si marcas "prueba", sale como versión de prueba:
+# no les llega a todos ni cambia el botón de descarga de la web.
 on:
   push:
     tags: ['v*']
+    branches: ['**']
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar en Releases'
+        type: boolean
+        default: true
+      prueba:
+        description: 'Como versión de prueba (pre-release)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -18,8 +30,51 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
       - run: npm ci
-      - name: Crear el instalador y publicarlo en Releases
-        run: npm run release
+      - name: Compilar Zonevra (Rust) y crear el instalador
+        run: npx tauri build --bundles nsis
+      - name: Preparar los archivos de la versión
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName out/Zonevra-Setup.exe
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path out/Zonevra-Setup.exe))
+          $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash($bytes))
+          $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+          # latest.yml: así la versión anterior (Electron) se actualiza sola a esta
+          $yml = @(
+            "version: $v",
+            "files:",
+            "  - url: Zonevra-Setup.exe",
+            "    sha512: $sha512",
+            "    size: $($bytes.Length)",
+            "path: Zonevra-Setup.exe",
+            "sha512: $sha512",
+            "releaseDate: '$date'"
+          ) -join "`n"
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'out/latest.yml'), "$yml`n")
+          "VERSION=$v" >> $env:GITHUB_ENV
+          Get-ChildItem out | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zonevra-Setup
+          path: out/*
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publicar)
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flag=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.prueba }}" = "true" ]; then flag="--prerelease"; fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" out/* --clobber
+          else
+            gh release create "v$VERSION" out/* --title "Zonevra $VERSION" --notes-file NOTES.md --target "$GITHUB_SHA" $flag
+          fi

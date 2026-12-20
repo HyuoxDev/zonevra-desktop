@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-zv-settings-get"
+description = "Enables the zv_settings_get command without any pre-configured scope."
+commands.allow = ["zv_settings_get"]
+
+[[permission]]
+identifier = "deny-zv-settings-get"
+description = "Denies the zv_settings_get command without any pre-configured scope."
+commands.deny = ["zv_settings_get"]

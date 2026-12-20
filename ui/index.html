@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zonevra</title>
+<style>
+  html,body{margin:0;height:100%;background:#05070d;color:#e8ecf8;font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+  body{display:grid;place-items:center;-webkit-app-region:drag;app-region:drag}
+  .glow{position:fixed;inset:0;background:radial-gradient(ellipse 50% 45% at 30% 30%,rgba(0,233,255,.16),transparent 70%),radial-gradient(ellipse 50% 50% at 75% 75%,rgba(154,43,255,.2),transparent 70%)}
+  .c{position:relative;display:grid;justify-items:center;gap:18px;text-align:center}
+  .logo{width:84px;height:84px;filter:drop-shadow(0 10px 30px rgba(78,91,255,.5));animation:b 1.8s ease-in-out infinite}
+  .name{font:700 15px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:.42em;margin-right:-.42em}
+  .bar{width:120px;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+  .bar i{display:block;width:40%;height:100%;border-radius:3px;background:linear-gradient(90deg,#00e9ff,#4e5bff,#9a2bff);animation:s 1.1s ease-in-out infinite}
+  .off{display:none;gap:6px}.off h2{margin:0;font-size:20px}.off p{margin:0 0 12px;opacity:.7}
+  button{-webkit-app-region:no-drag;app-region:no-drag;background:linear-gradient(90deg,#00e9ff,#4e5bff 55%,#9a2bff);color:#fff;border:0;border-radius:999px;padding:10px 22px;font:600 14px inherit;font-family:inherit;cursor:pointer}
+  body.offline .bar{display:none}body.offline .off{display:grid}
+  @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+  @keyframes b{50%{transform:scale(1.04)}}
+  @media (prefers-reduced-motion:reduce){.logo,.bar i{animation:none}}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="c">
+  <img class="logo" src="mark.svg" alt="">
+  <div class="name">ZONEVRA</div>
+  <div class="bar"><i></i></div>
+  <div class="off"><h2>Sin conexión</h2><p>No pudimos abrir Zonevra. Revisa tu internet.</p><button id="r">Reintentar</button></div>
+</div>
+<script>
+  // Pantalla de carga: se ve al instante mientras llega la web. Sin internet muestra un aviso y reintenta sola.
+  var SITE = window.__zvSite || 'https://www.zonevra.com';
+  function go() {
+    if (navigator.onLine === false) { document.body.className = 'offline'; return; }
+    document.body.className = '';
+    location.replace(SITE);
+  }
+  document.getElementById('r').onclick = go;
+  window.addEventListener('online', go);
+  go();
+</script>
+</body>
+</html>

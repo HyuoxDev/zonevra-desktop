@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-zv-win"
+description = "Enables the zv_win command without any pre-configured scope."
+commands.allow = ["zv_win"]
+
+[[permission]]
+identifier = "deny-zv-win"
+description = "Denies the zv_win command without any pre-configured scope."
+commands.deny = ["zv_win"]
