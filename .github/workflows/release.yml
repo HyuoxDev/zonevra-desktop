@@ -1,6 +1,8 @@
 name: Publicar Zonevra para Windows
 
-# Se ejecuta al subir una etiqueta de versión, por ejemplo: git tag v1.0.1; git push origin v1.0.1
+# Se ejecuta al subir una etiqueta de versión (git tag v1.4.1; git push origin v1.4.1) o a mano desde Actions.
+# Primero se arma el instalador sin publicar; solo si todo salió bien se crea la versión y se suben los archivos
+# (así nunca queda una versión a medias ni repetida).
 on:
   push:
     tags: ['v*']
@@ -19,7 +21,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Crear el instalador y publicarlo en Releases
-        run: npm run release
+      - name: Crear el instalador
+        run: npm run dist
+      - name: Publicar en Releases
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          files="release/Zonevra-Setup.exe release/Zonevra-Setup.exe.blockmap release/latest.yml"
+          ls -la $files
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release upload "v$v" $files --clobber
+          else
+            gh release create "v$v" $files --title "Zonevra $v" --notes "Novedades en https://www.zonevra.com/novedades" --target "$GITHUB_SHA"
+          fi
