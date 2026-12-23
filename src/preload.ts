@@ -33,6 +33,13 @@ contextBridge.exposeInMainWorld('zonevraDesktop', {
     ipcRenderer.on('zv:update', fn);
     return () => { ipcRenderer.removeListener('zv:update', fn); };
   },
+  /** 1.5.1+: en qué va la descarga (avance, velocidad o si falló) */
+  getUpdateInfo: () => ipcRenderer.invoke('zv:update:info'),
+  onUpdateInfo: (cb: (info: unknown) => void) => {
+    const fn = (_e: unknown, info: unknown) => cb(info);
+    ipcRenderer.on('zv:update:info', fn);
+    return () => { ipcRenderer.removeListener('zv:update:info', fn); };
+  },
   /** Aviso de Windows. Al tocarlo se abre la ventana y la web recibe la página por onOpen (sin cortar la música) */
   notify: (n: { title: string; body: string; url: string; tag: string }) => ipcRenderer.send('zv:notify', n),
   onOpen: (cb: (url: string) => void) => {

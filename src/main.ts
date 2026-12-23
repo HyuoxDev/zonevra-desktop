@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import { autoUpdater, CancellationToken } from 'electron-updater';
+import { appendFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE, SITE_ORIGIN } from './config';
 import { setDiscordEnabled, setDiscordNowPlaying, stopDiscord, type NowPlaying } from './rpc';
@@ -20,6 +21,9 @@ const TITLEBAR_H = 40;
 let awake = false;
 /** Versión nueva ya descargada (se muestra el botón verde en la barra de Zonevra) */
 let updateReady: string | null = null;
+/** En qué va la actualización, para que la web muestre el avance o el error */
+type UpdateInfo = { state: 'idle' | 'downloading' | 'ready' | 'error'; version: string | null; percent: number; speed: number };
+let updateInfo: UpdateInfo = { state: 'idle', version: null, percent: 0, speed: 0 };
 const THUMB = (n: string) => nativeImage.createFromPath(join(__dirname, '..', 'build', 'thumb', `${n}.png`));
 
 app.setAppUserModelId('com.zonevra.desktop');
@@ -237,9 +241,10 @@ ipcMain.handle('zv:settings:set', (_e, key: string, value: unknown) => {
 });
 ipcMain.handle('zv:update:state', () => updateReady);
 ipcMain.on('zv:update:install', (e) => { if (e.sender === win?.webContents) installUpdate(); });
+ipcMain.handle('zv:update:info', () => updateInfo);
 ipcMain.handle('zv:update:check', async () => {
   if (!app.isPackaged) return { ok: false, reason: 'dev' };
-  try { const r = await autoUpdater.checkForUpdates(); return { ok: true, version: r?.updateInfo.version ?? app.getVersion() }; }
+  try { return { ok: true, version: await checkUpdate() }; }
   catch (e) { return { ok: false, reason: (e as Error).message }; }
 });
 /* Ícono que eligió la persona en Ajustes (Premium). Solo PNG pequeño en data:, nada de rutas ni enlaces. */
@@ -301,12 +306,60 @@ ipcMain.on('zv:notify', (e, n: { title?: unknown; body?: unknown; url?: unknown;
 });
 
 /* ───────── Actualizaciones ───────── */
+const setInfo = (x: Partial<UpdateInfo>) => {
+  updateInfo = { ...updateInfo, ...x };
+  if (win && !win.isDestroyed()) win.webContents.send('zv:update:info', updateInfo);
+};
+/** Queda en %APPDATA%/Zonevra/actualizacion.log, por si hay que saber qué falló */
+function updateLog(...x: unknown[]) {
+  try {
+    const f = join(app.getPath('userData'), 'actualizacion.log');
+    if (existsSync(f) && statSync(f).size > 200_000) rmSync(f);
+    appendFileSync(f, `${new Date().toISOString()} ${x.map((v) => (v instanceof Error ? v.stack ?? v.message : String(v))).join(' ')}\n`);
+  } catch { /* el registro nunca estorba */ }
+}
+
+let downloading: Promise<void> | null = null;
+/** Busca una versión nueva y, si la hay, la empieza a bajar. Devuelve la última versión que existe. */
+async function checkUpdate(): Promise<string> {
+  if (updateReady) { setInfo({ state: 'ready', version: updateReady, percent: 100 }); return updateReady; }
+  if (downloading && updateInfo.version) return updateInfo.version;
+  const r = await autoUpdater.checkForUpdates(), v = r?.updateInfo.version ?? app.getVersion();
+  if (r?.isUpdateAvailable) downloading ??= download(v).finally(() => { downloading = null; });
+  return v;
+}
+/** Baja la versión. Si falla o se queda pegada un minuto, vuelve a intentar bajando el archivo completo. */
+async function download(version: string) {
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, i * 4000));
+    const token = new CancellationToken();
+    let last = Date.now();
+    const alive = () => { last = Date.now(); };
+    const watch = setInterval(() => { if (Date.now() - last > 60_000) { updateLog('Sin avance en un minuto: se intenta otra vez'); token.cancel(); } }, 5000);
+    autoUpdater.disableDifferentialDownload = i > 0;
+    autoUpdater.on('download-progress', alive);
+    setInfo({ state: 'downloading', version, percent: 0, speed: 0 });
+    try { await autoUpdater.downloadUpdate(token); return; }
+    catch (e) { updateLog(`Intento ${i + 1} fallido:`, e); }
+    finally { clearInterval(watch); autoUpdater.removeListener('download-progress', alive); }
+  }
+  setInfo({ state: 'error', version, percent: 0, speed: 0 });
+}
+
 function setupUpdates() {
   if (!app.isPackaged) return;
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false; // la descarga la maneja download(): con avance y reintentos
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = { info: (m) => updateLog(m), warn: (m) => updateLog('AVISO', m), error: (m) => updateLog('ERROR', m) };
+  let sent = 0;
+  autoUpdater.on('download-progress', (p) => {
+    if (Date.now() - sent < 300 && p.percent < 100) return;
+    sent = Date.now();
+    setInfo({ percent: Math.round(p.percent), speed: Math.round(p.bytesPerSecond) });
+  });
   autoUpdater.on('update-downloaded', (info) => {
     updateReady = info.version;
+    setInfo({ state: 'ready', version: info.version, percent: 100 });
     if (win && !win.isDestroyed()) win.webContents.send('zv:update', info.version);
     updateTray();
     if (!Notification.isSupported()) return;
@@ -314,9 +367,10 @@ function setupUpdates() {
     n.on('click', () => installUpdate());
     n.show();
   });
-  const check = () => { autoUpdater.checkForUpdates().catch(() => {}); };
+  const check = () => { checkUpdate().catch((e) => updateLog('No se pudo buscar:', e)); };
   check();
-  setInterval(check, 6 * 3_600_000).unref();
+  // Cada hora: si una descarga falló, no hay que esperar medio día para volver a intentar
+  setInterval(check, 3_600_000).unref();
 }
 
 app.whenReady().then(() => {
