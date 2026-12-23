@@ -1,0 +1,27 @@
+name: Revisar que compila
+
+# Arma el instalador en cada cambio, sin publicar nada. Queda en Actions → Artifacts por 7 días.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zonevra-prueba
+          path: release/Zonevra-Setup.exe
+          retention-days: 7

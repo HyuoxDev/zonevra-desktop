@@ -15,6 +15,7 @@ o desde [zonevra.com/descargar](https://www.zonevra.com/descargar). Ábrelo y si
 - **Ventana sin marco, como Spotify**: la barra de Zonevra es la barra de la ventana (arrástrala para moverla, doble clic para maximizar).
 
 - **Estado de Discord**: tus amigos ven qué escuchas, con portada y botón para escucharla. No necesita PreMiD.
+- **Avisos de Windows** para mensajes, invitaciones y lanzamientos, mientras la app esté abierta o en la bandeja.
 - **Teclas multimedia** del teclado y controles de Windows (también con la ventana minimizada).
 - **Bandeja del sistema**: al cerrar la ventana la música sigue; desde el ícono junto al reloj pausas, cambias de canción o sales.
 - **Abrir con Windows** (opcional) y **actualizaciones automáticas**.

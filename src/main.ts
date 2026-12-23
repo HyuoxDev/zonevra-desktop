@@ -281,6 +281,25 @@ ipcMain.on('zv:now', (e, info: NowPlaying | null) => {
   if (getSettings().discord) setDiscordNowPlaying(now);
 });
 
+/* Avisos de Zonevra (mensajes, invitaciones, lanzamientos): la web decide cuáles; aquí solo se muestran */
+const notices = new Map<string, Notification>();
+ipcMain.on('zv:notify', (e, n: { title?: unknown; body?: unknown; url?: unknown; tag?: unknown }) => {
+  if (e.sender !== win?.webContents || !Notification.isSupported()) return;
+  const txt = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+  const title = txt(n?.title, 120), tag = txt(n?.tag, 80) || 'zonevra';
+  // Solo páginas de Zonevra
+  const url = typeof n?.url === 'string' && /^\/(?![/\\])/.test(n.url) ? n.url.slice(0, 500) : '/';
+  if (!title) return;
+  // Otro aviso de lo mismo (por ejemplo, la misma conversación) reemplaza al anterior
+  notices.get(tag)?.close();
+  const box = new Notification({ title, body: txt(n?.body, 300), icon: ICON });
+  notices.set(tag, box); // guardado: si no, el sistema lo recoge y el clic deja de funcionar
+  if (notices.size > 30) notices.delete(notices.keys().next().value as string);
+  box.on('click', () => { notices.delete(tag); show(); win?.webContents.send('zv:open', url); });
+  box.on('close', () => { if (notices.get(tag) === box) notices.delete(tag); });
+  box.show();
+});
+
 /* ───────── Actualizaciones ───────── */
 function setupUpdates() {
   if (!app.isPackaged) return;
